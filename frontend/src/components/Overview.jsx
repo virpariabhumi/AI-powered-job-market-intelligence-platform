@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   Sparkles, 
   TrendingUp, 
@@ -11,9 +11,54 @@ import {
   FileText
 } from 'lucide-react';
 import { TARGET_ROLES, ROLE_DETAILS } from '../data/mockData';
+import { fetchOverview } from '../services/api';
 
-export default function Overview({ selectedRole, setSelectedRole, setActiveTab, onOpenHelp, user }) {
-  const currentRoleData = ROLE_DETAILS[selectedRole] || ROLE_DETAILS.ds_ai;
+const LEGACY_MAP = {
+  'Data Scientist': 'ds_ai',
+  'Full Stack Developer': 'fullstack',
+  'DevOps / Cloud Engineer': 'cloud_devops',
+};
+
+export default function Overview({ selectedRole, setSelectedRole, setActiveTab, onOpenHelp, user, rolesData }) {
+  const [overview, setOverview] = useState(null);
+  const [showAllRoles, setShowAllRoles] = useState(false);
+
+  useEffect(() => {
+    let isMounted = true;
+    fetchOverview(selectedRole)
+      .then((data) => {
+        if (isMounted) setOverview(data);
+      })
+      .catch(() => {
+        if (isMounted) setOverview(null);
+      });
+    return () => {
+      isMounted = false;
+    };
+  }, [selectedRole]);
+
+  const fallbackKey = LEGACY_MAP[selectedRole] || selectedRole;
+  const fallbackRoleData = ROLE_DETAILS[fallbackKey] || ROLE_DETAILS.ds_ai;
+
+  const availableRoles = rolesData?.roles?.length
+    ? (showAllRoles ? rolesData.roles : rolesData.roles.slice(0, 8))
+    : TARGET_ROLES;
+
+  const totalJobsLabel = overview?.total_jobs_analyzed
+    ? `${overview.total_jobs_analyzed.toLocaleString()} jobs`
+    : fallbackRoleData.totalJobsAnalyzed;
+
+  const rolePostingsLabel = overview?.role_postings_count
+    ? `${overview.role_postings_count.toLocaleString()} ${overview.role} listings`
+    : 'Preprocessed from Indian tech hubs';
+
+  const topRoleSkill = overview?.top_skills?.[0];
+  const velocityLabel = topRoleSkill
+    ? `${topRoleSkill.skill} (${topRoleSkill.role_demand_pct}%)`
+    : 'High Demand';
+  const velocitySubtext = topRoleSkill
+    ? `Top demanded skill in ${overview.role} postings`
+    : 'Open listings outpace qualified applicant ratio';
 
   return (
     <div className="space-y-8 animate-in fade-in duration-300">
@@ -40,12 +85,26 @@ export default function Overview({ selectedRole, setSelectedRole, setActiveTab, 
 
           {/* Target Role Selector Pills (Blue & Purple Selection) */}
           <div>
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 block mb-2.5">
-              Select Your Target Career Track:
-            </span>
+            <div className="flex items-center justify-between mb-2.5">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                Select Your Target Career Track:
+              </span>
+              {rolesData?.roles?.length > 8 && (
+                <button
+                  type="button"
+                  onClick={() => setShowAllRoles((prev) => !prev)}
+                  className="text-[11px] font-bold text-brand-blue dark:text-brand-violet hover:underline"
+                >
+                  {showAllRoles ? 'Show Top 8' : `View All ${rolesData.roles.length} Roles`}
+                </button>
+              )}
+            </div>
             <div className="flex flex-wrap gap-2.5">
-              {TARGET_ROLES.map((role) => {
+              {availableRoles.map((role) => {
                 const isSelected = selectedRole === role.id;
+                const badgeText = role.postings_count
+                  ? `${role.postings_count} jobs`
+                  : role.demandGrowth;
                 return (
                   <button
                     key={role.id}
@@ -62,7 +121,7 @@ export default function Overview({ selectedRole, setSelectedRole, setActiveTab, 
                         ? 'bg-white/20 text-white' 
                         : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-black'
                     }`}>
-                      {role.demandGrowth}
+                      {badgeText}
                     </span>
                   </button>
                 );
@@ -87,20 +146,20 @@ export default function Overview({ selectedRole, setSelectedRole, setActiveTab, 
               <Briefcase className="w-4 h-4 text-brand-blue" />
             </div>
           </div>
-          <div className="text-2xl font-black text-slate-900 dark:text-white mb-1">{currentRoleData.totalJobsAnalyzed}</div>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400">Preprocessed from Indian tech hubs (Bengaluru, Pune)</p>
+          <div className="text-2xl font-black text-slate-900 dark:text-white mb-1">{totalJobsLabel}</div>
+          <p className="text-[11px] text-slate-500 dark:text-slate-400">{rolePostingsLabel}</p>
         </div>
 
         {/* Metric 2 */}
         <div className="p-5 rounded-2xl bg-white dark:bg-navy-900 border border-surface-border dark:border-navy-800 shadow-sm transition-colors">
           <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 mb-2">
-            <span className="text-xs font-semibold">Market Velocity</span>
+            <span className="text-xs font-semibold">Top Role Skill Signal</span>
             <div className="w-8 h-8 rounded-lg bg-emerald-500/10 flex items-center justify-center">
               <TrendingUp className="w-4 h-4 text-emerald-500" />
             </div>
           </div>
-          <div className="text-2xl font-black text-emerald-600 dark:text-emerald-400 mb-1">High Demand</div>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400">Open listings outpace qualified applicant ratio</p>
+          <div className="text-2xl font-black text-emerald-600 dark:text-emerald-400 mb-1 truncate">{velocityLabel}</div>
+          <p className="text-[11px] text-slate-500 dark:text-slate-400">{velocitySubtext}</p>
         </div>
 
         {/* Metric 3 */}

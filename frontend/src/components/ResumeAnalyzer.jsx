@@ -13,20 +13,40 @@ import {
   FileCheck 
 } from 'lucide-react';
 import { ROLE_DETAILS } from '../data/mockData';
+import { analyzeResumeFile, analyzeResumeText } from '../services/api';
 
-export default function ResumeAnalyzer({ selectedRole, onNavigateToProjects }) {
+const LEGACY_MAP = {
+  'Data Scientist': 'ds_ai',
+  'Full Stack Developer': 'fullstack',
+  'DevOps / Cloud Engineer': 'cloud_devops',
+};
+
+const SAMPLE_RESUME_TEXT = `
+Yatri Pavasiya — B.Tech Computer Science & Engineering (5th Semester)
+Summary: Aspiring AI & Data Science Engineer with strong hands-on experience in data analysis, machine learning, and SQL databases.
+Skills: Python, SQL, Pandas, NumPy, Scikit-learn, Machine Learning, Data Analysis, Git, GitHub, Tableau, Communication
+Projects:
+1. Student Performance Predictive Analytics using Python, Pandas, and Scikit-learn
+2. Sales KPI Dashboard built with SQL and Tableau
+Education: CHARUSAT DEPSTAR — B.Tech CSE
+`;
+
+export default function ResumeAnalyzer({ selectedRole, onNavigateToProjects, onMissingSkillsDetected }) {
   const [_file, setFile] = useState(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [report, setReport] = useState(null);
+  const [errorMsg, setErrorMsg] = useState('');
 
-  const currentRole = ROLE_DETAILS[selectedRole] || ROLE_DETAILS.ds_ai;
+  const fallbackKey = LEGACY_MAP[selectedRole] || selectedRole;
+  const currentRole = ROLE_DETAILS[fallbackKey] || { title: selectedRole, projectBlueprints: [] };
 
   const sampleResumeData = {
     fileName: 'Yatri_Pavasiya_5thSem_Resume.pdf',
     fileSize: '248 KB',
     matchScore: 78,
+    readinessVerdict: 'Moderate Match - Close to role requirements with a few critical gaps.',
     atsReadability: '92%',
-    roleTarget: currentRole.title,
+    roleTarget: currentRole.title || selectedRole,
     detectedSkills: [
       { name: 'Python', strength: 'Strong', context: 'Used in 3 academic projects' },
       { name: 'SQL', strength: 'Strong', context: 'Coursework + MySQL queries' },
@@ -49,32 +69,58 @@ export default function ResumeAnalyzer({ selectedRole, onNavigateToProjects }) {
     recommendedProjects: currentRole.projectBlueprints || []
   };
 
-  const handleFileUpload = (e) => {
-    const uploadedFile = e.target.files[0];
-    if (uploadedFile) {
-      triggerAnalysis(uploadedFile.name, `${(uploadedFile.size / 1024).toFixed(0)} KB`);
+  const applyReport = (analysisReport) => {
+    setReport(analysisReport);
+    if (onMissingSkillsDetected) {
+      const missingNames = (analysisReport?.missingSkills || []).map((m) => m.name);
+      onMissingSkillsDetected(missingNames);
     }
   };
 
-  const handleLoadSample = () => {
-    triggerAnalysis('Sample_Student_Resume.pdf', '210 KB');
-  };
+  const handleFileUpload = async (e) => {
+    const uploadedFile = e.target.files[0];
+    if (!uploadedFile) return;
 
-  const triggerAnalysis = (name, size) => {
-    setFile({ name, size });
+    setFile({ name: uploadedFile.name, size: `${Math.max(1, Math.round(uploadedFile.size / 1024))} KB` });
     setIsAnalyzing(true);
     setReport(null);
+    setErrorMsg('');
 
-    // Simulate intelligent NLP parsing
-    setTimeout(() => {
+    try {
+      const result = await analyzeResumeFile(uploadedFile, selectedRole);
+      applyReport(result);
+    } catch (err) {
+      setErrorMsg(err.message || 'Failed to analyze resume file. Please ensure the backend is running.');
+    } finally {
       setIsAnalyzing(false);
-      setReport(sampleResumeData);
-    }, 1200);
+    }
+  };
+
+  const handleLoadSample = async () => {
+    setFile({ name: 'Sample_Student_Resume.pdf', size: '210 KB' });
+    setIsAnalyzing(true);
+    setReport(null);
+    setErrorMsg('');
+
+    try {
+      const result = await analyzeResumeText(
+        SAMPLE_RESUME_TEXT,
+        selectedRole,
+        'Sample_Student_Resume.pdf'
+      );
+      applyReport(result);
+    } catch {
+      // Offline fallback if backend server is not running
+      applyReport(sampleResumeData);
+    } finally {
+      setIsAnalyzing(false);
+    }
   };
 
   const handleReset = () => {
     setFile(null);
     setReport(null);
+    setErrorMsg('');
   };
 
   return (
@@ -91,15 +137,22 @@ export default function ResumeAnalyzer({ selectedRole, onNavigateToProjects }) {
             Resume-to-Market Fit Audit
           </h2>
           <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 mt-1 max-w-xl">
-            Upload your resume PDF to uncover verified skills, critical market gaps against <strong className="text-slate-900 dark:text-white">{currentRole.title}</strong>, and automated project solutions to elevate your profile.
+            Upload your resume PDF to uncover verified skills, critical market gaps against <strong className="text-slate-900 dark:text-white">{selectedRole}</strong>, and automated project solutions to elevate your profile.
           </p>
         </div>
 
         <div className="flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-blue-500/10 dark:bg-navy-850 border border-blue-500/20 dark:border-navy-700 text-xs text-brand-blue dark:text-brand-violet font-bold">
           <Sparkles className="w-4 h-4 text-brand-indigo shrink-0" />
-          <span>NLP Extraction against 23+ Industry Skills</span>
+          <span>NLP Extraction against 80+ Canonical Skills</span>
         </div>
       </div>
+
+      {errorMsg && (
+        <div className="p-4 rounded-2xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-600 dark:text-rose-400 flex items-center justify-between gap-3">
+          <span>{errorMsg}</span>
+          <button type="button" onClick={() => setErrorMsg('')} className="font-bold underline">Dismiss</button>
+        </div>
+      )}
 
       {/* Upload Box (When no report is active) */}
       {!report && !isAnalyzing && (
@@ -119,7 +172,7 @@ export default function ResumeAnalyzer({ selectedRole, onNavigateToProjects }) {
               <span>Browse PDF File</span>
               <input 
                 type="file" 
-                accept=".pdf,.doc,.docx" 
+                accept=".pdf,.docx,.txt" 
                 onChange={handleFileUpload} 
                 className="hidden" 
               />
@@ -207,12 +260,14 @@ export default function ResumeAnalyzer({ selectedRole, onNavigateToProjects }) {
                 </svg>
                 <div className="absolute flex flex-col items-center">
                   <span className="text-3xl font-black text-brand-indigo dark:text-brand-violet">{report.matchScore}%</span>
-                  <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-black">Competitive</span>
+                  <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-black">
+                    {report.matchScore >= 75 ? 'Job Ready' : report.matchScore >= 40 ? 'Moderate' : 'Building'}
+                  </span>
                 </div>
               </div>
 
               <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-2">
-                You qualify for ~68% of junior entry listings. Bridging 2 gaps boosts this to 89%.
+                {report.detectedSkills?.length || 0} skills matched against {report.roleTarget} top benchmark requirements.
               </p>
             </div>
 
@@ -224,7 +279,10 @@ export default function ResumeAnalyzer({ selectedRole, onNavigateToProjects }) {
                 </span>
                 <div className="text-3xl font-black text-slate-900 dark:text-white mb-1">{report.atsReadability}</div>
                 <div className="w-full bg-slate-100 dark:bg-navy-950 h-2 rounded-full overflow-hidden my-3">
-                  <div className="bg-gradient-to-r from-brand-blue via-brand-indigo to-brand-purple h-full w-[92%] rounded-full"></div>
+                  <div
+                    className="bg-gradient-to-r from-brand-blue via-brand-indigo to-brand-purple h-full rounded-full transition-all duration-700"
+                    style={{ width: report.atsReadability || '85%' }}
+                  ></div>
                 </div>
                 <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
                   Clean structure and standard heading typography ensure strong recruiter search rankings.
@@ -233,7 +291,7 @@ export default function ResumeAnalyzer({ selectedRole, onNavigateToProjects }) {
 
               <div className="mt-4 pt-3 border-t border-slate-100 dark:border-navy-800 text-[11px] text-brand-indigo dark:text-brand-violet flex items-center gap-1.5 font-bold">
                 <CheckCircle2 className="w-3.5 h-3.5" />
-                <span>Zero parsing errors detected</span>
+                <span>Parsed {report.detectedSkills?.length || 0} canonical skills</span>
               </div>
             </div>
 
@@ -244,16 +302,19 @@ export default function ResumeAnalyzer({ selectedRole, onNavigateToProjects }) {
                   Executive AI Verdict
                 </span>
                 <div className="text-base font-bold text-amber-500 mb-2 flex items-center gap-1.5">
-                  <AlertTriangle className="w-4 h-4 text-amber-500" />
-                  <span>Deployment Skills Missing</span>
+                  <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0" />
+                  <span>{report.missingSkills?.length ? `${report.missingSkills.length} Priority Gaps Found` : 'Strong Role Readiness'}</span>
                 </div>
                 <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                  Strong theoretical Python and data fundamentals, but missing practical backend API (<strong className="text-slate-900 dark:text-white">FastAPI</strong>) and containerization (<strong className="text-slate-900 dark:text-white">Docker</strong>) proof.
+                  {report.readinessVerdict || `Evaluated against ${report.roleTarget} market requirements.`}
+                  {report.missingSkills?.length > 0 && (
+                    <> Top gaps: <strong className="text-slate-900 dark:text-white">{report.missingSkills.slice(0, 2).map((m) => m.name).join(' & ')}</strong>.</>
+                  )}
                 </p>
               </div>
 
               <div className="mt-4 pt-3 border-t border-slate-100 dark:border-navy-800 text-[11px] text-slate-500 dark:text-slate-400">
-                💡 Fix: Complete 1 containerized project to bypass Junior filter thresholds.
+                💡 Fix: Build 1 targeted portfolio project covering your missing skills below.
               </div>
             </div>
 
@@ -361,7 +422,7 @@ export default function ResumeAnalyzer({ selectedRole, onNavigateToProjects }) {
                 </div>
                 <h3 className="text-lg font-bold text-slate-900 dark:text-white">Turn These Resume Gaps Into A Live Portfolio Project</h3>
                 <p className="text-xs text-slate-600 dark:text-slate-300 mt-1 max-w-xl">
-                  We automatically mapped your missing skills (FastAPI + Docker) to an end-to-end portfolio project blueprint with milestone checklist and architecture.
+                  We automatically mapped your missing skills ({report.missingSkills?.slice(0, 3).map((m) => m.name).join(', ') || 'top role gaps'}) to end-to-end portfolio project blueprints with milestone checklists.
                 </p>
               </div>
 

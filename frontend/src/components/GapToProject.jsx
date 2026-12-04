@@ -1,19 +1,55 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   Layers, 
   Sparkles, 
   Clock, 
   Copy, 
-  Check 
+  Check,
+  X
 } from 'lucide-react';
 import { ROLE_DETAILS } from '../data/mockData';
+import { fetchProjects } from '../services/api';
 
-export default function GapToProject({ selectedRole }) {
-  const roleData = ROLE_DETAILS[selectedRole] || ROLE_DETAILS.ds_ai;
-  const projects = roleData.projectBlueprints || [];
+const LEGACY_MAP = {
+  'Data Scientist': 'ds_ai',
+  'Full Stack Developer': 'fullstack',
+  'DevOps / Cloud Engineer': 'cloud_devops',
+};
 
+export default function GapToProject({ selectedRole, missingSkills = [], onClearMissingSkills }) {
+  const [projects, setProjects] = useState([]);
+  const [roleTitle, setRoleTitle] = useState(selectedRole);
+  const [loadedKey, setLoadedKey] = useState('');
   const [copiedId, setCopiedId] = useState(null);
   const [completedTasks, setCompletedTasks] = useState({});
+
+  const missingKey = (missingSkills || []).join(',');
+  const requestKey = `${selectedRole}::${missingKey}`;
+  const isLoading = loadedKey !== requestKey;
+
+  useEffect(() => {
+    let isMounted = true;
+    fetchProjects(selectedRole, missingSkills)
+      .then((data) => {
+        if (!isMounted) return;
+        setProjects(data?.projects || []);
+        setRoleTitle(data?.role || selectedRole);
+        setLoadedKey(requestKey);
+      })
+      .catch(() => {
+        if (!isMounted) return;
+        const fallbackKey = LEGACY_MAP[selectedRole] || selectedRole;
+        const roleData = ROLE_DETAILS[fallbackKey] || ROLE_DETAILS.ds_ai;
+        setProjects(roleData.projectBlueprints || []);
+        setRoleTitle(roleData.title);
+        setLoadedKey(requestKey);
+      });
+
+    return () => {
+      isMounted = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedRole, missingKey, requestKey]);
 
   const toggleTask = (projId, taskIdx) => {
     const key = `${projId}-${taskIdx}`;
@@ -53,13 +89,35 @@ export default function GapToProject({ selectedRole }) {
           </p>
         </div>
 
-        <div className="flex items-center gap-2 p-3.5 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 text-xs text-brand-indigo dark:text-brand-violet font-medium">
-          <Sparkles className="w-4 h-4 shrink-0 text-brand-indigo dark:text-brand-violet" />
-          <span>Automated portfolio specifications for {roleData.title}</span>
+        <div className="flex flex-col sm:items-end gap-2">
+          <div className="flex items-center gap-2 p-3.5 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 text-xs text-brand-indigo dark:text-brand-violet font-medium">
+            <Sparkles className="w-4 h-4 shrink-0 text-brand-indigo dark:text-brand-violet" />
+            <span>Automated portfolio specifications for {roleTitle}</span>
+          </div>
+          {missingSkills.length > 0 && (
+            <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold">
+              <span>Tailored to your Resume gaps: {missingSkills.slice(0, 4).join(', ')}</span>
+              {onClearMissingSkills && (
+                <button
+                  type="button"
+                  onClick={onClearMissingSkills}
+                  title="Reset to role defaults"
+                  className="hover:text-slate-900 dark:hover:text-white"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </div>
 
       {/* Projects List */}
+      {isLoading ? (
+        <div className="p-10 rounded-3xl bg-white dark:bg-navy-900 border border-surface-border dark:border-navy-800 text-center text-xs text-slate-500 dark:text-slate-400">
+          Generating project blueprints from market skill gaps...
+        </div>
+      ) : (
       <div className="grid grid-cols-1 gap-6">
         {projects.map((proj) => (
           <div
@@ -165,6 +223,7 @@ export default function GapToProject({ selectedRole }) {
           </div>
         ))}
       </div>
+      )}
 
     </div>
   );

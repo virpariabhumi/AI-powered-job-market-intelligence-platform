@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   AlertTriangle, 
   Search, 
@@ -8,13 +8,47 @@ import {
   ShieldAlert 
 } from 'lucide-react';
 import { ROLE_DETAILS } from '../data/mockData';
+import { fetchSaturation } from '../services/api';
+
+const LEGACY_MAP = {
+  'Data Scientist': 'ds_ai',
+  'Full Stack Developer': 'fullstack',
+  'DevOps / Cloud Engineer': 'cloud_devops',
+};
 
 export default function MarketSaturation({ selectedRole }) {
   const [searchTerm, setSearchTerm] = useState('');
   const [filter, setFilter] = useState('all'); // 'all', 'warning', 'opportunity'
+  const [scope, setScope] = useState('role'); // 'role' | 'all'
+  const [skills, setSkills] = useState([]);
+  const [activeRoleTitle, setActiveRoleTitle] = useState(selectedRole);
+  const [loadedKey, setLoadedKey] = useState('');
 
-  const roleData = ROLE_DETAILS[selectedRole] || ROLE_DETAILS.ds_ai;
-  const skills = roleData.topSkills || [];
+  const requestKey = `${selectedRole}::${scope}`;
+  const isLoading = loadedKey !== requestKey;
+
+  useEffect(() => {
+    let isMounted = true;
+    fetchSaturation(selectedRole, scope)
+      .then((data) => {
+        if (!isMounted) return;
+        setSkills(data?.skills || []);
+        setActiveRoleTitle(data?.role || selectedRole);
+        setLoadedKey(requestKey);
+      })
+      .catch(() => {
+        if (!isMounted) return;
+        const fallbackKey = LEGACY_MAP[selectedRole] || selectedRole;
+        const roleData = ROLE_DETAILS[fallbackKey] || ROLE_DETAILS.ds_ai;
+        setSkills(roleData.topSkills || []);
+        setActiveRoleTitle(roleData.title);
+        setLoadedKey(requestKey);
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [selectedRole, scope, requestKey]);
 
   const filteredSkills = skills.filter((item) => {
     const matchesSearch = item.name.toLowerCase().includes(searchTerm.toLowerCase());
@@ -36,14 +70,40 @@ export default function MarketSaturation({ selectedRole }) {
             Market Saturation Warning Radar
           </h2>
           <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 mt-1 max-w-xl">
-            Detects candidate oversaturation for <strong className="text-slate-900 dark:text-white">{roleData.title}</strong>. Avoid flooded technologies and prioritize high-leverage skills where qualified candidate supply is scarce.
+            Detects candidate oversaturation for <strong className="text-slate-900 dark:text-white">{activeRoleTitle}</strong>. Avoid flooded technologies and prioritize high-leverage skills where qualified candidate supply is scarce.
           </p>
         </div>
 
-        {/* Informational Tooltip Pill */}
-        <div className="flex items-center gap-2 p-3.5 rounded-2xl bg-indigo-50 dark:bg-navy-850 border border-indigo-200/60 dark:border-navy-700 text-xs text-brand-indigo dark:text-brand-violet max-w-sm font-medium">
-          <Info className="w-4 h-4 shrink-0 text-brand-indigo dark:text-brand-violet" />
-          <span>Derived from applicant resume density per verified tech job opening.</span>
+        {/* Scope toggle + Informational Tooltip Pill */}
+        <div className="flex flex-col sm:items-end gap-2">
+          <div className="inline-flex bg-surface-subtle dark:bg-navy-950 p-1 rounded-xl border border-surface-border dark:border-navy-800">
+            <button
+              type="button"
+              onClick={() => setScope('role')}
+              className={`px-3 py-1 rounded-lg text-[11px] font-bold transition-all ${
+                scope === 'role'
+                  ? 'bg-gradient-to-r from-brand-blue to-brand-purple text-white shadow-sm'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-brand-blue dark:hover:text-white'
+              }`}
+            >
+              Role Skills
+            </button>
+            <button
+              type="button"
+              onClick={() => setScope('all')}
+              className={`px-3 py-1 rounded-lg text-[11px] font-bold transition-all ${
+                scope === 'all'
+                  ? 'bg-gradient-to-r from-brand-blue to-brand-purple text-white shadow-sm'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-brand-blue dark:hover:text-white'
+              }`}
+            >
+              All Market Skills
+            </button>
+          </div>
+          <div className="flex items-center gap-2 p-3 rounded-2xl bg-indigo-50 dark:bg-navy-850 border border-indigo-200/60 dark:border-navy-700 text-xs text-brand-indigo dark:text-brand-violet max-w-sm font-medium">
+            <Info className="w-4 h-4 shrink-0 text-brand-indigo dark:text-brand-violet" />
+            <span>Computed from demand prevalence and cross-role ubiquity across 12,187 Indian jobs.</span>
+          </div>
         </div>
       </div>
 
@@ -99,14 +159,24 @@ export default function MarketSaturation({ selectedRole }) {
       </div>
 
       {/* Skills Grid */}
+      {isLoading ? (
+        <div className="p-10 rounded-2xl bg-white dark:bg-navy-900 border border-surface-border dark:border-navy-800 text-center text-xs text-slate-500 dark:text-slate-400">
+          Loading market saturation intelligence...
+        </div>
+      ) : filteredSkills.length === 0 ? (
+        <div className="p-10 rounded-2xl bg-white dark:bg-navy-900 border border-surface-border dark:border-navy-800 text-center text-xs text-slate-500 dark:text-slate-400">
+          No skills match your current search/filter.
+        </div>
+      ) : (
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {filteredSkills.map((skill, index) => {
           const isWarning = skill.status === 'warning';
           const isOpportunity = skill.status === 'opportunity';
+          const scoreWidth = Math.min(100, Math.max(4, Number(skill.demandScore) || 0));
 
           return (
             <div
-              key={index}
+              key={skill.name || index}
               className={`p-6 rounded-2xl bg-white dark:bg-navy-900 border transition-all duration-200 hover:-translate-y-0.5 shadow-sm ${
                 isWarning 
                   ? 'border-amber-300 dark:border-amber-500/30 hover:border-amber-500/60 shadow-amber-500/5' 
@@ -117,7 +187,7 @@ export default function MarketSaturation({ selectedRole }) {
             >
               <div className="flex items-start justify-between gap-3 mb-3">
                 <div>
-                  <h3 className="font-bold text-slate-900 dark:text-white text-base flex items-center gap-2">
+                  <h3 className="font-bold text-slate-900 dark:text-white text-base flex flex-wrap items-center gap-2">
                     {skill.name}
                     {isWarning && (
                       <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30">
@@ -135,9 +205,13 @@ export default function MarketSaturation({ selectedRole }) {
                   </span>
                 </div>
 
-                <div className="text-right">
-                  <span className="text-[10px] text-slate-400 dark:text-slate-500 block uppercase font-mono">Demand Index</span>
-                  <span className="text-xl font-black text-brand-blue dark:text-brand-violet">{skill.demandScore}/100</span>
+                <div className="text-right shrink-0">
+                  <span className="text-[10px] text-slate-400 dark:text-slate-500 block uppercase font-mono">
+                    {scope === 'all' ? 'Saturation Index' : 'Role Demand'}
+                  </span>
+                  <span className="text-xl font-black text-brand-blue dark:text-brand-violet">
+                    {skill.demandScore}{scope === 'all' ? '/100' : '%'}
+                  </span>
                 </div>
               </div>
 
@@ -158,16 +232,18 @@ export default function MarketSaturation({ selectedRole }) {
                         ? 'bg-gradient-to-r from-emerald-400 to-teal-500' 
                         : 'bg-gradient-to-r from-brand-blue to-brand-purple'
                     }`}
-                    style={{ width: `${skill.demandScore}%` }}
+                    style={{ width: `${scoreWidth}%` }}
                   ></div>
                 </div>
               </div>
 
               {/* Action Tip */}
-              <div className="mt-4 pt-3 border-t border-slate-100 dark:border-navy-800 text-[11px] text-slate-500 dark:text-slate-400 flex items-center justify-between">
+              <div className="mt-4 pt-3 border-t border-slate-100 dark:border-navy-800 text-[11px] text-slate-500 dark:text-slate-400 flex items-center justify-between gap-2">
                 <span>
-                  {isWarning 
-                    ? '💡 Pair this skill with a complementary tool in the Skill Graph.' 
+                  {skill.recommendation
+                    ? skill.recommendation
+                    : isWarning
+                    ? '💡 Pair this skill with a complementary tool in the Skill Graph.'
                     : '⚡ Prioritize this skill in your Gap-to-Project generator blueprint.'}
                 </span>
                 <ArrowUpRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
@@ -176,6 +252,7 @@ export default function MarketSaturation({ selectedRole }) {
           );
         })}
       </div>
+      )}
 
     </div>
   );

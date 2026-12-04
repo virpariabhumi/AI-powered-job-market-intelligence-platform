@@ -3,3 +3,9 @@ numpy
 networkx
 matplotlib
 ipykernel
+fastapi
+uvicorn[standard]
+python-multipart
+pypdf
+python-docx
+httpx

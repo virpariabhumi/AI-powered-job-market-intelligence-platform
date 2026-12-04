@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { MessageCircle, X, Send, Bot, User, Sparkles } from 'lucide-react';
+import { MessageCircle, X, Send, Bot, User } from 'lucide-react';
 import { useTheme } from '../../context/ThemeContext';
 import { getAIResponse } from './chatService';
 
@@ -64,7 +64,7 @@ function TypingIndicator() {
 }
 
 // Main Chatbot component
-export default function Chatbot() {
+export default function Chatbot({ selectedRole }) {
   useTheme();
 
   const [isOpen, setIsOpen] = useState(false);
@@ -118,7 +118,7 @@ export default function Chatbot() {
     setIsTyping(true);
 
     try {
-      const reply = await getAIResponse(trimmed);
+      const reply = await getAIResponse(trimmed, selectedRole);
       const aiMessage = {
         id: Date.now() + 1,
         role: 'ai',
@@ -140,7 +140,7 @@ export default function Chatbot() {
     } finally {
       setIsTyping(false);
     }
-  }, [inputValue, isTyping]);
+  }, [inputValue, isTyping, selectedRole]);
 
   const handleKeyDown = useCallback(
     (e) => {

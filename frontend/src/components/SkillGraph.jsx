@@ -1,15 +1,54 @@
-import React, { useState } from 'react';
-import { Network, Sparkles, Zap } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { Network, Sparkles, Zap, RotateCcw } from 'lucide-react';
 import { ROLE_DETAILS } from '../data/mockData';
 import { useTheme } from '../context/ThemeContext';
+import { fetchSkillGraph } from '../services/api';
+
+const LEGACY_MAP = {
+  'Data Scientist': 'ds_ai',
+  'Full Stack Developer': 'fullstack',
+  'DevOps / Cloud Engineer': 'cloud_devops',
+};
 
 export default function SkillGraph({ selectedRole }) {
   const { isDark } = useTheme();
-  const roleData = ROLE_DETAILS[selectedRole] || ROLE_DETAILS.ds_ai;
-  const nodes = roleData.graphNodes || [];
-  const edges = roleData.graphEdges || [];
+  const [nodes, setNodes] = useState([]);
+  const [edges, setEdges] = useState([]);
+  const [selectedNode, setSelectedNode] = useState(null);
+  const [centerState, setCenterState] = useState({ role: selectedRole, skill: '' });
+  const [loadedKey, setLoadedKey] = useState('');
 
-  const [selectedNode, setSelectedNode] = useState(nodes[0] || null);
+  const centerSkill = centerState.role === selectedRole ? centerState.skill : '';
+  const setCenterSkill = (skill) => setCenterState({ role: selectedRole, skill });
+  const requestKey = `${selectedRole}::${centerSkill}`;
+  const isLoading = loadedKey !== requestKey;
+
+  useEffect(() => {
+    let isMounted = true;
+    fetchSkillGraph(selectedRole, centerSkill)
+      .then((data) => {
+        if (!isMounted) return;
+        const nextNodes = data?.nodes || [];
+        setNodes(nextNodes);
+        setEdges(data?.edges || []);
+        setSelectedNode(nextNodes[0] || null);
+        setLoadedKey(requestKey);
+      })
+      .catch(() => {
+        if (!isMounted) return;
+        const fallbackKey = LEGACY_MAP[selectedRole] || selectedRole;
+        const roleData = ROLE_DETAILS[fallbackKey] || ROLE_DETAILS.ds_ai;
+        const nextNodes = roleData.graphNodes || [];
+        setNodes(nextNodes);
+        setEdges(roleData.graphEdges || []);
+        setSelectedNode(nextNodes[0] || null);
+        setLoadedKey(requestKey);
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [selectedRole, centerSkill, requestKey]);
 
   // Find connected edges and neighbors
   const connectedEdges = edges.filter(
@@ -178,13 +217,37 @@ export default function SkillGraph({ selectedRole }) {
 
             {selectedNode ? (
               <div className="space-y-4">
-                <div>
-                  <h3 className="text-xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                    {selectedNode.label}
-                  </h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                    Category: <strong className="text-slate-700 dark:text-slate-200 capitalize">{selectedNode.category} Skill</strong>
-                  </p>
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <h3 className="text-xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                      {selectedNode.label}
+                    </h3>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                      Category: <strong className="text-slate-700 dark:text-slate-200">{selectedNode.category}</strong>
+                      {selectedNode.demand ? ` • ${selectedNode.demand.toLocaleString()} mentions` : ''}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    {centerSkill && (
+                      <button
+                        type="button"
+                        onClick={() => setCenterSkill('')}
+                        title="Reset to role view"
+                        className="p-1.5 rounded-lg border border-surface-border dark:border-navy-800 text-slate-500 hover:text-brand-blue dark:hover:text-white transition-colors"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                    {selectedNode.id !== centerSkill && (
+                      <button
+                        type="button"
+                        onClick={() => setCenterSkill(selectedNode.id)}
+                        className="px-2.5 py-1 rounded-lg bg-blue-500/10 hover:bg-blue-500/20 text-brand-blue dark:text-brand-violet text-[11px] font-bold transition-colors"
+                      >
+                        Focus
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 {/* Connected Pairings */}
@@ -200,18 +263,24 @@ export default function SkillGraph({ selectedRole }) {
                       return (
                         <div
                           key={idx}
-                          className="flex items-center justify-between p-3 rounded-xl bg-surface-subtle dark:bg-navy-950 border border-surface-border dark:border-navy-800 text-xs transition-colors"
+                          onClick={() => otherNode && setSelectedNode(otherNode)}
+                          className="flex items-center justify-between p-3 rounded-xl bg-surface-subtle dark:bg-navy-950 border border-surface-border dark:border-navy-800 hover:border-brand-indigo/50 cursor-pointer text-xs transition-colors"
                         >
                           <span className="text-slate-800 dark:text-white font-semibold">{otherNode?.label}</span>
-                          <span className="text-brand-indigo dark:text-brand-violet font-mono font-bold">{edge.strength}% Pairing</span>
+                          <span className="text-brand-indigo dark:text-brand-violet font-mono font-bold">
+                            {edge.co_occurrence ? `${edge.co_occurrence} jobs (${edge.strength}%)` : `${edge.strength}% Pairing`}
+                          </span>
                         </div>
                       );
                     })}
+                    {!isLoading && connectedEdges.length === 0 && (
+                      <p className="text-[11px] text-slate-400">Click "Focus" to load companion co-occurrences for this skill.</p>
+                    )}
                   </div>
                 </div>
               </div>
             ) : (
-              <p className="text-xs text-slate-400">Select a node to inspect relationships.</p>
+              <p className="text-xs text-slate-400">{isLoading ? 'Loading skill graph...' : 'Select a node to inspect relationships.'}</p>
             )}
           </div>
 

@@ -1,27 +1,11 @@
 /**
  * chatService.js
  *
- * PURPOSE:
- *   This file is the single place where AI responses are generated.
- *   Currently it returns MOCK responses for frontend-only testing.
- *
- * BACKEND INTEGRATION (when ready):
- *   Replace the entire body of `getAIResponse` with a real API call:
- *
- *   export async function getAIResponse(userMessage) {
- *     const response = await fetch('/api/chat', {
- *       method: 'POST',
- *       headers: { 'Content-Type': 'application/json' },
- *       body: JSON.stringify({ message: userMessage }),
- *     });
- *     if (!response.ok) throw new Error('API error');
- *     const data = await response.json();
- *     return data.reply;
- *   }
- *
- *   Expected request body:  { "message": "user's question" }
- *   Expected response body: { "reply": "AI's answer" }
+ * Calls the integrated FastAPI backend (`POST /api/chat`) powered by
+ * Bhumi's Data + NLP intelligence layer. Falls back gracefully to local
+ * mock responses if the backend server is offline.
  */
+import { sendChatMessage } from '../../services/api';
 
 // ---------------------------------------------------------------------------
 // Keyword-based mock responses (frontend-only, no API calls)
@@ -122,14 +106,21 @@ const FALLBACK_REPLY =
  * @param {string} userMessage - The message typed by the user
  * @returns {Promise<string>} - A promise that resolves to the AI reply
  */
-export async function getAIResponse(userMessage) {
-  // Simulate realistic network/processing delay (800–1400ms)
-  const delay = 800 + Math.random() * 600;
+export async function getAIResponse(userMessage, targetRole) {
+  try {
+    const data = await sendChatMessage(userMessage, targetRole);
+    if (data?.reply) {
+      return data.reply;
+    }
+  } catch (err) {
+    console.warn('[chatService] Backend unavailable, using offline fallback:', err.message);
+  }
+
+  // Offline fallback if FastAPI backend is not running
+  const delay = 400 + Math.random() * 300;
   await new Promise((resolve) => setTimeout(resolve, delay));
 
   const lowerMessage = userMessage.toLowerCase();
-
-  // Find the first matching response by checking if any keyword appears in the message
   const matched = MOCK_RESPONSES.find((item) =>
     item.keywords.some((keyword) => lowerMessage.includes(keyword))
   );

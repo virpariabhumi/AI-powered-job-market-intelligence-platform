@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { ThemeProvider } from './context/ThemeContext';
 import Navbar from './components/Navbar';
 import Overview from './components/Overview';
@@ -9,6 +9,7 @@ import ResumeAnalyzer from './components/ResumeAnalyzer';
 import HelpDrawer from './components/HelpDrawer';
 import AuthScreen from './components/AuthScreen';
 import Chatbot from './components/Chatbot/Chatbot';
+import { fetchRoles } from './services/api';
 
 function AppContent() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
@@ -16,8 +17,33 @@ function AppContent() {
   const [currentUser, setCurrentUser] = useState(null);
   
   const [activeTab, setActiveTab] = useState('overview');
-  const [selectedRole, setSelectedRole] = useState('ds_ai');
+  const [selectedRole, setSelectedRole] = useState('Data Scientist');
+  const [rolesData, setRolesData] = useState(null);
+  const [detectedMissingSkills, setDetectedMissingSkills] = useState([]);
   const [isHelpOpen, setIsHelpOpen] = useState(false);
+
+  // Load canonical roles from FastAPI backend once on mount
+  useEffect(() => {
+    let isMounted = true;
+    fetchRoles()
+      .then((data) => {
+        if (isMounted && data?.roles?.length) {
+          setRolesData(data);
+        }
+      })
+      .catch(() => {
+        // Fallback to local mock data if backend is offline
+      });
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  // Reset resume-derived missing skills when switching target roles
+  const handleSelectRole = (role) => {
+    setSelectedRole(role);
+    setDetectedMissingSkills([]);
+  };
 
   // Smooth logo transition handler
   const handleLogin = (userData) => {
@@ -68,10 +94,11 @@ function AppContent() {
         {activeTab === 'overview' && (
           <Overview 
             selectedRole={selectedRole} 
-            setSelectedRole={setSelectedRole} 
+            setSelectedRole={handleSelectRole} 
             setActiveTab={setActiveTab} 
             onOpenHelp={() => setIsHelpOpen(true)}
             user={currentUser}
+            rolesData={rolesData}
           />
         )}
 
@@ -84,13 +111,18 @@ function AppContent() {
         )}
 
         {activeTab === 'projects' && (
-          <GapToProject selectedRole={selectedRole} />
+          <GapToProject
+            selectedRole={selectedRole}
+            missingSkills={detectedMissingSkills}
+            onClearMissingSkills={() => setDetectedMissingSkills([])}
+          />
         )}
 
         {activeTab === 'resume' && (
           <ResumeAnalyzer 
             selectedRole={selectedRole} 
             onNavigateToProjects={() => setActiveTab('projects')}
+            onMissingSkillsDetected={setDetectedMissingSkills}
           />
         )}
       </main>
@@ -104,7 +136,7 @@ function AppContent() {
       />
 
       {/* AI Career Assistant — floating chatbot (fixed bottom-right) */}
-      <Chatbot />
+      <Chatbot selectedRole={selectedRole} />
 
       {/* Modern Minimal Footer with Blue-Purple Palette Accents */}
       <footer className="border-t border-surface-border dark:border-navy-800 bg-white/90 dark:bg-navy-950/80 backdrop-blur-md py-6 text-center text-xs text-slate-500 dark:text-slate-400 transition-colors">

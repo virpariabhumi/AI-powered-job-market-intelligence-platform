@@ -22,7 +22,7 @@ export default function AuthScreen({ onLogin, isTransitioning }) {
   const [email, setEmail] = useState('student@charusat.edu.in');
   const [password, setPassword] = useState('password123');
   const [fullName, setFullName] = useState('Yatri Pavasiya');
-  const [targetRole, setTargetRole] = useState('ds_ai');
+  const [targetRole, setTargetRole] = useState('Data Scientist');
   const [showGuide, setShowGuide] = useState(false);
 
   const handleSubmit = (e) => {
@@ -38,7 +38,7 @@ export default function AuthScreen({ onLogin, isTransitioning }) {
     setEmail('student@charusat.edu.in');
     setPassword('password123');
     setFullName('Yatri Pavasiya');
-    setTargetRole('ds_ai');
+    setTargetRole('Data Scientist');
     setMode('login');
     setShowGuide(false);
   };
@@ -178,9 +178,16 @@ export default function AuthScreen({ onLogin, isTransitioning }) {
                   onChange={(e) => setTargetRole(e.target.value)}
                   className="w-full bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-navy-800 rounded-xl pl-10 pr-4 py-2.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-brand-blue dark:focus:border-brand-purple transition-colors"
                 >
-                  <option value="ds_ai">AI & Data Science Specialist</option>
-                  <option value="fullstack">Full Stack Web Developer</option>
-                  <option value="cloud_devops">Cloud & DevOps Engineer</option>
+                  <option value="Data Scientist">Data Scientist</option>
+                  <option value="Data Analyst">Data Analyst</option>
+                  <option value="Full Stack Developer">Full Stack Developer</option>
+                  <option value="Backend Developer">Backend Developer</option>
+                  <option value="Frontend Developer">Frontend Developer</option>
+                  <option value="DevOps / Cloud Engineer">DevOps / Cloud Engineer</option>
+                  <option value="Machine Learning Engineer">Machine Learning Engineer</option>
+                  <option value="Data Engineer">Data Engineer</option>
+                  <option value="Software Engineer">Software Engineer</option>
+                  <option value="Business Analyst">Business Analyst</option>
                 </select>
               </div>
             </div>
