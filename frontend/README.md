@@ -1,16 +1,34 @@
-# React + Vite
+# SkillOrbit — Frontend (React + Vite)
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Frontend application for the **AI-Powered Job Market Intelligence Platform**, built with React 19, Vite, Tailwind CSS, and Lucide icons.
 
-Currently, two official plugins are available:
+## Project Structure
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- `src/App.jsx` — Main application shell, authentication flow, tab routing, and theme provider
+- `src/context/ThemeContext.jsx` — Light/dark theme state and `localStorage` persistence
+- `src/components/AuthScreen.jsx` — Login/registration screen with role selection
+- `src/components/Navbar.jsx` — Navigation bar, role context, theme toggle, and help trigger
+- `src/components/Overview.jsx` — Dashboard overview with target role selector and key metrics
+- `src/components/MarketSaturation.jsx` — Skill demand vs. competition saturation explorer
+- `src/components/SkillGraph.jsx` — Interactive SVG demand-weighted skill co-occurrence graph
+- `src/components/GapToProject.jsx` — Tailored portfolio project blueprints for skill gaps
+- `src/components/ResumeAnalyzer.jsx` — Resume upload/benchmarking UI and skill gap summary
+- `src/components/Chatbot/Chatbot.jsx` — Floating AI Career Assistant widget
+- `src/components/Chatbot/chatService.js` — Isolated chat response service (ready for `POST /api/chat`)
+- `src/components/HelpDrawer.jsx` / `HelpModal.jsx` — Contextual help and FAQ drawer
+- `src/components/ThemeToggle.jsx` — Light/dark mode toggle button
+- `src/data/mockData.js` — Frontend mock datasets used prior to backend integration
 
-## React Compiler
+## Running Locally
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+```bash
+npm install
+npm run dev
+```
 
-## Expanding the Oxlint configuration
+## Build & Lint
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+```bash
+npm run build
+npm run lint
+```
