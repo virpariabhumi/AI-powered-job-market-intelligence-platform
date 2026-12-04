@@ -1,3 +1,4 @@
+import inspect
 import io
 import json
 import math
@@ -81,11 +82,20 @@ def resolve_role_name(raw_role: Optional[str]) -> str:
     return "Data Scientist"
 
 
-app = FastAPI(
-    title="SkillOrbit — AI-Powered Job Market Intelligence API",
-    description="FastAPI backend connecting Bhumi's Data/NLP Intelligence layer to the SkillOrbit React frontend.",
-    version="1.0.0",
-)
+_fastapi_kwargs: Dict[str, Any] = {
+    "title": "SkillOrbit — AI-Powered Job Market Intelligence API",
+    "description": "FastAPI backend connecting Bhumi's Data/NLP Intelligence layer to the SkillOrbit React frontend.",
+    "version": "1.0.0",
+}
+if "telemetry" in inspect.signature(FastAPI.__init__).parameters:
+    _fastapi_kwargs["telemetry"] = {
+        "tracing": False,
+        "metrics": False,
+        "logs": False,
+        "operation_spans": False,
+    }
+
+app = FastAPI(**_fastapi_kwargs)
 
 app.add_middleware(
     CORSMiddleware,
